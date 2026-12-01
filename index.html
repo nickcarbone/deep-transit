@@ -1,0 +1,1637 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Deep Transit — Global Freight & Container Ship Drift</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    /* Nocturnal OLED Abyssal Palette & Tablet Touch Ergonomics */
+    :root {
+      --bg-abyss: #04070B;
+      --bg-panel: rgba(7, 12, 20, 0.93);
+      --border-subtle: rgba(56, 189, 248, 0.16);
+      --accent-cyan: #22D3EE;
+      --accent-teal: #2DD4BF;
+      --accent-amber: #F59E0B;
+      --accent-coral: #F97316;
+      --accent-copper: #D97706;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-abyss);
+      color: #E2E8F0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      touch-action: none;
+    }
+
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', monospace;
+    }
+
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    #inspector-drawer {
+      transition: transform 0.36s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.28s ease;
+    }
+
+    /* Custom Nocturnal Sliders */
+    input[type="range"] {
+      -webkit-appearance: none;
+      background: rgba(34, 211, 238, 0.16);
+      height: 6px;
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #2DD4BF;
+      cursor: pointer;
+      box-shadow: 0 0 10px rgba(45, 212, 191, 0.55);
+    }
+
+    @keyframes sonarBeacon {
+      0% { transform: scale(0.85); opacity: 0.85; }
+      100% { transform: scale(2.1); opacity: 0; }
+    }
+    .animate-sonar {
+      animation: sonarBeacon 3s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+    }
+  </style>
+</head>
+<body class="relative w-full h-full bg-[#04070B] text-slate-200 overflow-hidden">
+
+  <!-- 60FPS Bathymetric & Maritime AIS Canvas -->
+  <canvas id="maritime-canvas" class="absolute inset-0 w-full h-full block cursor-grab active:cursor-grabbing"></canvas>
+
+  <!-- Subtle Top Vignette -->
+  <div class="pointer-events-none absolute inset-x-0 top-0 h-32 bg-gradient-to-b from-[#04070B]/92 via-[#04070B]/45 to-transparent z-10"></div>
+
+  <!-- Top HUD: Compact Bar, Region Presets & Audio/Sleep Pill -->
+  <header class="absolute top-0 inset-x-0 z-20 p-3 sm:p-4 flex flex-col gap-2 pointer-events-none">
+    <div class="flex items-center justify-between gap-2">
+      <!-- App Identity & Live Maritime UTC Telemetry -->
+      <div class="pointer-events-auto flex items-center gap-3 bg-[#070C14]/92 backdrop-blur-md border border-cyan-400/20 rounded-2xl px-3.5 py-2 shadow-lg shadow-cyan-950/30">
+        <div class="relative flex items-center justify-center w-3 h-3">
+          <span class="absolute w-3 h-3 rounded-full bg-teal-400 animate-sonar"></span>
+          <span class="relative w-2 h-2 rounded-full bg-teal-400"></span>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-xs sm:text-sm font-bold tracking-widest uppercase text-slate-100">DEEP TRANSIT</h1>
+            <span class="hidden sm:inline-block text-[10px] font-mono-tech px-1.5 py-0.5 rounded bg-cyan-500/10 text-cyan-300 border border-cyan-400/20">AIS-NIGHT</span>
+          </div>
+          <p id="utc-status-line" class="text-[11px] font-mono-tech text-slate-400">UTC 00:00:00 · 48 VESSELS DRIFTING</p>
+        </div>
+      </div>
+
+      <!-- Audio & Sleep Timer Control Pill -->
+      <div class="pointer-events-auto flex items-center gap-2">
+        <button id="audio-pill-btn" onclick="toggleAudioPopover()" class="flex items-center gap-2 bg-[#070C14]/92 backdrop-blur-md border border-teal-400/30 hover:border-teal-400/60 active:scale-95 transition rounded-2xl px-3.5 py-2.5 text-xs font-medium text-teal-300 shadow-lg">
+          <svg class="w-4 h-4 text-teal-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+          </svg>
+          <span id="audio-pill-label">Ocean Audio Off</span>
+          <span id="sleep-pill-badge" class="hidden font-mono-tech text-[10px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-400/35">30:00</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Quick Choke-Point & Oceanic Trench Region Selector Strip -->
+    <div class="pointer-events-auto flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+      <button data-preset="global" onclick="jumpToPreset('global')" class="preset-pill active shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium bg-cyan-500/20 text-cyan-200 border border-cyan-400/50 transition active:scale-95">
+        Global Drift
+      </button>
+      <button data-preset="malacca" onclick="jumpToPreset('malacca')" class="preset-pill shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium bg-[#070C14]/88 text-slate-300 border border-slate-800 hover:border-cyan-400/30 transition active:scale-95">
+        Strait of Malacca
+      </button>
+      <button data-preset="redsea" onclick="jumpToPreset('redsea')" class="preset-pill shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium bg-[#070C14]/88 text-slate-300 border border-slate-800 hover:border-cyan-400/30 transition active:scale-95">
+        Bab-el-Mandeb / Red Sea
+      </button>
+      <button data-preset="dover" onclick="jumpToPreset('dover')" class="preset-pill shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium bg-[#070C14]/88 text-slate-300 border border-slate-800 hover:border-cyan-400/30 transition active:scale-95">
+        Dover Strait / Channel
+      </button>
+      <button data-preset="panama" onclick="jumpToPreset('panama')" class="preset-pill shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium bg-[#070C14]/88 text-slate-300 border border-slate-800 hover:border-cyan-400/30 transition active:scale-95">
+        Panama Approaches
+      </button>
+      <button data-preset="mariana" onclick="jumpToPreset('mariana')" class="preset-pill shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium bg-[#070C14]/88 text-slate-300 border border-slate-800 hover:border-cyan-400/30 transition active:scale-95">
+        Mariana Trench / W. Pacific
+      </button>
+      <button data-preset="goodhope" onclick="jumpToPreset('goodhope')" class="preset-pill shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium bg-[#070C14]/88 text-slate-300 border border-slate-800 hover:border-cyan-400/30 transition active:scale-95">
+        Cape of Good Hope
+      </button>
+      <button data-preset="norfolk" onclick="jumpToPreset('norfolk')" class="preset-pill shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium bg-[#070C14]/88 text-slate-300 border border-slate-800 hover:border-cyan-400/30 transition active:scale-95">
+        Chesapeake / Norfolk
+      </button>
+    </div>
+  </header>
+
+  <!-- Procedural Maritime & Hydrophone Audio Popover -->
+  <div id="audio-popover" class="hidden fixed top-20 right-3 sm:right-4 z-40 w-[calc(100vw-24px)] max-w-sm bg-[#070C14]/96 backdrop-blur-xl border border-teal-400/30 rounded-3xl p-4 shadow-2xl">
+    <div class="flex items-center justify-between pb-3 border-b border-slate-800/90">
+      <div>
+        <h2 class="text-sm font-semibold text-slate-100">Nocturnal Maritime Soundscape</h2>
+        <p class="text-[11px] text-slate-400">Procedural Web Audio · 100% Offline Synth</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="master-audio-toggle" onclick="toggleMasterAudio()" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-teal-500/20 text-teal-200 border border-teal-400/40 active:scale-95 transition">
+          Start Audio
+        </button>
+        <button onclick="toggleAudioPopover()" aria-label="Close Audio Panel" class="p-2 rounded-xl bg-slate-900 text-slate-400 hover:text-white active:scale-95">
+          <svg class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="mt-3.5 space-y-3">
+      <!-- Layer 1: Deep-Sea Hydrophone Bed -->
+      <div class="bg-slate-900/75 border border-slate-800/90 rounded-2xl p-3">
+        <div class="flex justify-between text-xs mb-1.5">
+          <span class="font-medium text-teal-300">Ocean Bed & Thermocline</span>
+          <span id="mix-ocean-val" class="font-mono-tech text-slate-400">70%</span>
+        </div>
+        <input type="range" min="0" max="100" value="70" oninput="setLayerGain('ocean', this.value)" class="w-full" />
+      </div>
+
+      <!-- Layer 2: Distant Ship Engine Throb -->
+      <div class="bg-slate-900/75 border border-slate-800/90 rounded-2xl p-3">
+        <div class="flex justify-between items-center text-xs mb-1.5">
+          <div>
+            <span class="font-medium text-amber-300">Ship Engine Throb</span>
+            <span id="engine-rpm-tag" class="ml-1.5 text-[10px] font-mono-tech text-slate-400">(44 Hz · 16.4 kts)</span>
+          </div>
+          <span id="mix-engine-val" class="font-mono-tech text-slate-400">60%</span>
+        </div>
+        <input type="range" min="0" max="100" value="60" oninput="setLayerGain('engine', this.value)" class="w-full" />
+      </div>
+
+      <!-- Layer 3: Coastal Foghorns & Sonar Clicks -->
+      <div class="bg-slate-900/75 border border-slate-800/90 rounded-2xl p-3">
+        <div class="flex justify-between items-center text-xs mb-1.5">
+          <span class="font-medium text-cyan-300">Coastal Diaphone Foghorns</span>
+          <div class="flex items-center gap-2">
+            <button onclick="triggerFoghorn(true)" class="text-[10px] font-mono-tech px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 border border-cyan-400/30 active:scale-95">Test Horn</button>
+            <span id="mix-horn-val" class="font-mono-tech text-slate-400">55%</span>
+          </div>
+        </div>
+        <input type="range" min="0" max="100" value="55" oninput="setLayerGain('horn', this.value)" class="w-full" />
+      </div>
+
+      <!-- Nocturnal Sleep Timer -->
+      <div class="bg-slate-900/60 border border-slate-800/80 rounded-2xl p-3">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-medium text-slate-300">Sleep Fade-Out Timer</span>
+          <span id="sleep-countdown-label" class="font-mono-tech text-xs text-amber-300">Timer Off</span>
+        </div>
+        <div class="grid grid-cols-5 gap-1.5">
+          <button onclick="setSleepTimer(0)" data-sleep="0" class="sleep-btn py-2 rounded-xl text-xs font-mono-tech bg-cyan-500/20 text-cyan-200 border border-cyan-400/40">Off</button>
+          <button onclick="setSleepTimer(15)" data-sleep="15" class="sleep-btn py-2 rounded-xl text-xs font-mono-tech bg-slate-800 text-slate-300 border border-slate-700">15m</button>
+          <button onclick="setSleepTimer(30)" data-sleep="30" class="sleep-btn py-2 rounded-xl text-xs font-mono-tech bg-slate-800 text-slate-300 border border-slate-700">30m</button>
+          <button onclick="setSleepTimer(45)" data-sleep="45" class="sleep-btn py-2 rounded-xl text-xs font-mono-tech bg-slate-800 text-slate-300 border border-slate-700">45m</button>
+          <button onclick="setSleepTimer(60)" data-sleep="60" class="sleep-btn py-2 rounded-xl text-xs font-mono-tech bg-slate-800 text-slate-300 border border-slate-700">60m</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Floating Left Zoom & Reset Controls -->
+  <div class="fixed left-3 sm:left-4 bottom-24 sm:bottom-20 z-20 flex flex-col gap-2">
+    <button onclick="zoomMap(1.32)" aria-label="Zoom In" class="w-11 h-11 rounded-2xl bg-[#070C14]/90 backdrop-blur-md border border-cyan-400/25 text-slate-200 hover:text-cyan-300 active:scale-95 flex items-center justify-center shadow-lg">
+      <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+      </svg>
+    </button>
+    <button onclick="zoomMap(0.76)" aria-label="Zoom Out" class="w-11 h-11 rounded-2xl bg-[#070C14]/90 backdrop-blur-md border border-cyan-400/25 text-slate-200 hover:text-cyan-300 active:scale-95 flex items-center justify-center shadow-lg">
+      <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M20 12H4" />
+      </svg>
+    </button>
+    <button onclick="jumpToPreset('global')" aria-label="Reset World View" class="w-11 h-11 rounded-2xl bg-[#070C14]/90 backdrop-blur-md border border-cyan-400/25 text-slate-200 hover:text-teal-300 active:scale-95 flex items-center justify-center shadow-lg">
+      <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M3.055 11H5a2 2 0 012 2v1a2 2 0 002 2 2 2 0 012 2v2.945M8 3.935V5.5A2.5 2.5 0 0010.5 8h.5a2 2 0 012 2 2 2 0 104 0 2 2 0 012-2h1.064M15 20.488V18a2 2 0 012-2h3.064M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+      </svg>
+    </button>
+  </div>
+
+  <!-- Bottom Cargo Class Filter Bar (Large Touch Targets) -->
+  <div id="cargo-filter-bar" class="fixed bottom-3 inset-x-3 sm:inset-x-4 z-20 flex items-center gap-2 overflow-x-auto no-scrollbar bg-[#070C14]/92 backdrop-blur-xl border border-slate-800/90 rounded-2xl p-2 shadow-2xl">
+    <button data-class="all" onclick="setVesselFilter('all')" class="class-filter-btn active shrink-0 flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-cyan-500/20 text-cyan-200 border border-cyan-400/50 transition active:scale-95">
+      <span>All Vessels (48)</span>
+    </button>
+    <button data-class="container" onclick="setVesselFilter('container')" class="class-filter-btn shrink-0 flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium bg-slate-900/90 text-slate-300 border border-slate-800 transition active:scale-95">
+      <span class="w-2.5 h-2.5 rounded-full bg-[#F59E0B] shadow-[0_0_8px_#F59E0B]"></span>
+      <span>ULCV Container</span>
+    </button>
+    <button data-class="lng" onclick="setVesselFilter('lng')" class="class-filter-btn shrink-0 flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium bg-slate-900/90 text-slate-300 border border-slate-800 transition active:scale-95">
+      <span class="w-2.5 h-2.5 rounded-full bg-[#22D3EE] shadow-[0_0_8px_#22D3EE]"></span>
+      <span>LNG Carrier</span>
+    </button>
+    <button data-class="bulk" onclick="setVesselFilter('bulk')" class="class-filter-btn shrink-0 flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium bg-slate-900/90 text-slate-300 border border-slate-800 transition active:scale-95">
+      <span class="w-2.5 h-2.5 rounded-full bg-[#C27849] shadow-[0_0_8px_#C27849]"></span>
+      <span>Capesize Bulk</span>
+    </button>
+    <button data-class="tanker" onclick="setVesselFilter('tanker')" class="class-filter-btn shrink-0 flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium bg-slate-900/90 text-slate-300 border border-slate-800 transition active:scale-95">
+      <span class="w-2.5 h-2.5 rounded-full bg-[#FB7185] shadow-[0_0_8px_#FB7185]"></span>
+      <span>VLCC Tanker</span>
+    </button>
+  </div>
+
+  <!-- Swipeable / Collapsible Bottom Telemetry Inspection Card -->
+  <aside id="inspector-drawer" class="fixed bottom-0 inset-x-0 md:inset-x-auto md:right-4 md:bottom-4 md:top-28 md:w-[410px] z-30 bg-[#070C14]/96 backdrop-blur-xl border-t md:border border-cyan-400/30 rounded-t-3xl md:rounded-3xl shadow-2xl transform translate-y-full md:translate-y-0 md:translate-x-[120%] flex flex-col max-h-[80vh] md:max-h-none">
+    
+    <!-- Mobile Drag Handle -->
+    <div class="md:hidden w-full pt-3 pb-1 flex justify-center cursor-pointer" onclick="closeInspector()">
+      <div class="w-12 h-1.5 rounded-full bg-slate-700"></div>
+    </div>
+
+    <!-- Header -->
+    <div class="px-5 pt-2 md:pt-5 pb-3 border-b border-slate-800/90 flex items-start justify-between gap-3">
+      <div>
+        <div class="flex items-center gap-2 flex-wrap">
+          <span id="drawer-class-badge" class="text-[10px] font-mono-tech uppercase tracking-wider px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-400/35">ULCV CONTAINER</span>
+          <span id="drawer-imo-badge" class="text-[10px] font-mono-tech text-slate-400">IMO 9893890 · LIBERIA</span>
+        </div>
+        <h2 id="drawer-title" class="text-lg sm:text-xl font-bold text-slate-100 mt-1.5 leading-tight">MSC IRINA</h2>
+        <p id="drawer-proximity" class="text-xs text-teal-300/90 mt-0.5 font-mono-tech">Proximity: Strait of Malacca · Depth 68m</p>
+      </div>
+      <button onclick="closeInspector()" aria-label="Close Telemetry Card" class="p-2.5 rounded-2xl bg-slate-900 border border-slate-800 text-slate-400 hover:text-white active:scale-95 shrink-0">
+        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- Scrollable Body -->
+    <div class="p-5 overflow-y-auto no-scrollbar space-y-4 flex-1">
+      
+      <!-- 4-Cell AIS Navigation Telemetry Grid -->
+      <div id="vessel-metrics-grid" class="grid grid-cols-4 gap-2">
+        <div class="bg-slate-900/85 border border-slate-800 rounded-2xl p-2.5">
+          <div class="text-[10px] font-mono-tech uppercase text-slate-400">DWT</div>
+          <div id="metric-dwt" class="text-xs sm:text-sm font-bold font-mono-tech text-slate-100 mt-0.5">240,000 t</div>
+        </div>
+        <div class="bg-slate-900/85 border border-slate-800 rounded-2xl p-2.5">
+          <div class="text-[10px] font-mono-tech uppercase text-slate-400">Draft</div>
+          <div id="metric-draft" class="text-xs sm:text-sm font-bold font-mono-tech text-cyan-300 mt-0.5">16.5 m</div>
+        </div>
+        <div class="bg-slate-900/85 border border-slate-800 rounded-2xl p-2.5">
+          <div class="text-[10px] font-mono-tech uppercase text-slate-400">Speed</div>
+          <div id="metric-sog" class="text-xs sm:text-sm font-bold font-mono-tech text-teal-300 mt-0.5">16.8 kts</div>
+        </div>
+        <div class="bg-slate-900/85 border border-slate-800 rounded-2xl p-2.5">
+          <div class="text-[10px] font-mono-tech uppercase text-slate-400">Course</div>
+          <div id="metric-cog" class="text-xs sm:text-sm font-bold font-mono-tech text-amber-300 mt-0.5">284°</div>
+        </div>
+      </div>
+
+      <!-- Origin -> Destination Passage Progress Bar -->
+      <div id="voyage-progress-box" class="bg-slate-900/80 border border-slate-800 rounded-2xl p-3.5 space-y-2">
+        <div class="flex items-center justify-between text-xs font-semibold">
+          <span id="voyage-origin" class="text-slate-200">Ningbo-Zhoushan</span>
+          <span id="voyage-pct" class="font-mono-tech text-[11px] text-cyan-300">62%</span>
+          <span id="voyage-dest" class="text-slate-200">Rotterdam</span>
+        </div>
+        <div class="w-full h-2 rounded-full bg-slate-800 overflow-hidden">
+          <div id="voyage-bar-fill" class="h-full rounded-full bg-gradient-to-r from-cyan-400 to-teal-400 transition-all duration-500" style="width: 62%"></div>
+        </div>
+        <div class="flex justify-between text-[10px] font-mono-tech text-slate-400">
+          <span id="voyage-corridor">CORRIDOR: ASIA–EUROPE TRUNK</span>
+          <span id="voyage-status">UNDERWAY USING ENGINE</span>
+        </div>
+      </div>
+
+      <!-- Interactive Acoustic Action Bar -->
+      <div class="bg-gradient-to-r from-cyan-500/10 via-teal-500/10 to-amber-500/10 border border-cyan-400/25 rounded-2xl p-3.5 flex items-center justify-between gap-3">
+        <div>
+          <div id="acoustic-action-title" class="text-xs font-semibold text-cyan-200">Acoustic Hydrophone Lock</div>
+          <div id="acoustic-action-sub" class="text-[11px] font-mono-tech text-slate-400 mt-0.5">Syncing sub-bass hull throb to vessel RPM</div>
+        </div>
+        <button id="ping-horn-btn" onclick="pingSelectedEntity()" class="shrink-0 px-4 py-2.5 rounded-xl bg-teal-400 hover:bg-teal-300 text-slate-950 font-semibold text-xs tracking-wide transition active:scale-95 shadow-lg shadow-teal-500/20">
+          Ping / Sound Horn
+        </button>
+      </div>
+
+      <!-- Cargo Manifest / Lighthouse Dossier -->
+      <div class="bg-[#04070B] border border-slate-800/90 rounded-2xl p-3.5 space-y-2">
+        <div class="flex items-center justify-between">
+          <span id="manifest-header" class="text-[11px] font-mono-tech uppercase tracking-wider text-amber-300">CARGO MANIFEST & HULL NOTES</span>
+          <span class="w-2 h-2 rounded-full bg-teal-400 animate-pulse"></span>
+        </div>
+        <p id="manifest-body" class="text-xs leading-relaxed text-slate-300">
+          24,346 TEU ultra-large container ship carrying containerized consumer electronics, industrial machinery, and refrigerated pharmaceuticals across deep-water traffic separation schemes.
+        </p>
+      </div>
+
+    </div>
+  </aside>
+
+  <!-- Toast Banner (No alert() used anywhere) -->
+  <div id="toast-banner" class="pointer-events-none fixed top-28 left-1/2 -translate-x-1/2 z-50 opacity-0 transition-opacity duration-300 bg-[#0A111D]/95 border border-teal-400/40 text-teal-200 text-xs font-mono-tech px-4 py-2 rounded-full shadow-xl">
+    AIS Radar Lock Engaged
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * 1. GEOSPATIAL BATHYMETRY, OCEANIC TRENCHES, CAPES & SHIPPING CORRIDORS
+     * ============================================================================
+     */
+    const REGION_PRESETS = {
+      global:   { lon: 18,    lat: 14,   zoom: 1.05, label: 'Global Drift' },
+      malacca:  { lon: 101.5, lat: 2.2,  zoom: 3.4,  label: 'Strait of Malacca' },
+      redsea:   { lon: 41.5,  lat: 15.5, zoom: 2.9,  label: 'Bab-el-Mandeb / Red Sea' },
+      dover:    { lon: 1.4,   lat: 50.9, zoom: 4.2,  label: 'Dover Strait / Channel' },
+      panama:   { lon: -79.8, lat: 8.8,  zoom: 3.6,  label: 'Panama Approaches' },
+      mariana:  { lon: 142.5, lat: 14.5, zoom: 2.3,  label: 'Mariana Trench / W. Pacific' },
+      goodhope: { lon: 18.8,  lat: -34.8,zoom: 3.2,  label: 'Cape of Good Hope' },
+      norfolk:  { lon: -75.6, lat: 36.9, zoom: 4.1,  label: 'Chesapeake / Norfolk' }
+    };
+
+    const OCEANIC_TRENCHES = [
+      {
+        name: 'MARIANA TRENCH (10,984 m)',
+        depth: '10,984 m',
+        points: [[142.2, 11.3], [144.8, 14.2], [146.5, 18.0], [147.2, 22.5]]
+      },
+      {
+        name: 'JAPAN TRENCH (8,046 m)',
+        depth: '8,046 m',
+        points: [[142.8, 34.5], [144.1, 38.0], [144.6, 41.2]]
+      },
+      {
+        name: 'JAVA (SUNDA) TRENCH (7,290 m)',
+        depth: '7,290 m',
+        points: [[96.5, 1.5], [101.5, -5.8], [107.5, -9.2], [115.0, -10.6]]
+      },
+      {
+        name: 'PUERTO RICO TRENCH (8,376 m)',
+        depth: '8,376 m',
+        points: [[-68.5, 19.7], [-65.2, 19.8], [-61.8, 19.1]]
+      },
+      {
+        name: 'TONGA–KERMADEC TRENCH (10,882 m)',
+        depth: '10,882 m',
+        points: [[-173.2, -16.5], [-174.5, -23.0], [-176.2, -31.5]]
+      },
+      {
+        name: 'PERU–CHILE TRENCH (8,065 m)',
+        depth: '8,065 m',
+        points: [[-81.5, -6.0], [-77.5, -14.5], [-72.2, -23.5], [-73.5, -33.0]]
+      }
+    ];
+
+    const COASTAL_CAPES = [
+      {
+        id: 'cape-horsburgh',
+        name: 'Horsburgh Lighthouse (Pedra Branca)',
+        region: 'Singapore Strait Eastern Approach',
+        lat: 1.33,
+        lon: 104.41,
+        foghornFreqs: [146, 110],
+        rangeNm: 20,
+        notes: 'Marks the narrow eastern entrance to the Singapore Strait where 1,000+ deep-draft vessels converge nightly between the South China Sea and Malacca.'
+      },
+      {
+        id: 'cape-guardafui',
+        name: 'Cape Guardafui & Bab-el-Mandeb Beacon',
+        region: 'Horn of Africa / Gulf of Aden',
+        lat: 11.83,
+        lon: 51.28,
+        foghornFreqs: [130, 98],
+        rangeNm: 24,
+        notes: 'Strategic headland funneling Asia–Europe container ships and Q-Max LNG carriers into the Red Sea corridor.'
+      },
+      {
+        id: 'cape-dungeness',
+        name: 'Dungeness & Dover Strait VTS',
+        region: 'English Channel Traffic Separation',
+        lat: 50.91,
+        lon: 0.97,
+        foghornFreqs: [164, 123],
+        rangeNm: 22,
+        notes: 'Monitors the world’s busiest international shipping lane, guiding 400+ commercial freighters daily through narrow Channel sandbanks.'
+      },
+      {
+        id: 'cape-goodhope',
+        name: 'Cape Point Lighthouse',
+        region: 'Cape of Good Hope, South Africa',
+        lat: -34.35,
+        lon: 18.49,
+        foghornFreqs: [122, 92],
+        rangeNm: 28,
+        notes: 'Where the cold Benguela and warm Agulhas currents collide; major diversion waypoint for VLCC crude tankers and Capesize bulkers.'
+      },
+      {
+        id: 'cape-henry',
+        name: 'Cape Henry Lighthouse (Chesapeake Entrance)',
+        region: 'Norfolk / Hampton Roads Approach',
+        lat: 36.92,
+        lon: -76.00,
+        foghornFreqs: [155, 116],
+        rangeNm: 24,
+        notes: 'Guards the dredged 50-foot Thimble Shoal Channel leading to Norfolk International Terminals and major East Coast coal/container berths.'
+      },
+      {
+        id: 'cape-mala',
+        name: 'Punta Mala & Flamenco Signal Station',
+        region: 'Panama Canal Pacific Approach',
+        lat: 7.47,
+        lon: -80.00,
+        foghornFreqs: [138, 104],
+        rangeNm: 21,
+        notes: 'Anchorage queuing zone for Neopanamax container ships and US Gulf LNG tankers awaiting Miraflores and Cocoli lockage windows.'
+      },
+      {
+        id: 'cape-nozima',
+        name: 'Nojimazaki Lighthouse (Boso Peninsula)',
+        region: 'Tokyo Bay & Kuroshio Current Approach',
+        lat: 34.90,
+        lon: 139.88,
+        foghornFreqs: [148, 111],
+        rangeNm: 23,
+        notes: 'First landfall beacon for trans-Pacific container vessels riding the Kuroshio Current toward Yokohama and Tokyo.'
+      }
+    ];
+
+    /**
+     * Global Maritime Freight Corridors (Waypoints in [lon, lat])
+     */
+    const SHIPPING_CORRIDORS = [
+      {
+        id: 'asia-europe',
+        name: 'Asia–Europe Suez Trunk',
+        origin: 'Ningbo-Zhoushan',
+        dest: 'Rotterdam',
+        points: [
+          [122.1, 29.9], [118.5, 23.0], [114.1, 21.8], [109.5, 13.0], [104.4, 1.3],
+          [101.2, 2.5], [96.0, 5.8], [80.2, 5.6], [68.0, 10.5], [52.0, 12.2],
+          [43.3, 12.6], [38.5, 20.5], [33.8, 27.8], [32.3, 31.3], [16.0, 35.8],
+          [5.0, 37.5], [-5.6, 36.0], [-9.6, 38.8], [-9.2, 43.5], [-4.8, 48.6],
+          [1.2, 50.9], [4.0, 52.0]
+        ]
+      },
+      {
+        id: 'cape-diversion',
+        name: 'Cape of Good Hope Trunk',
+        origin: 'Singapore',
+        dest: 'Antwerp',
+        points: [
+          [103.8, 1.2], [95.0, -3.5], [75.0, -14.0], [52.0, -25.5], [32.0, -31.5],
+          [18.4, -34.8], [10.0, -24.0], [0.0, -8.0], [-14.0, 5.0], [-18.2, 15.0],
+          [-15.5, 28.0], [-9.6, 38.8], [-4.8, 48.6], [1.2, 50.9], [4.2, 51.4]
+        ]
+      },
+      {
+        id: 'transpacific-north',
+        name: 'North Pacific Great Circle',
+        origin: 'Busan',
+        dest: 'Los Angeles',
+        points: [
+          [129.1, 35.1], [139.9, 34.8], [152.0, 40.5], [168.0, 45.5], [-174.0, 47.2],
+          [-156.0, 45.8], [-138.0, 41.2], [-124.5, 36.5], [-118.3, 33.7]
+        ]
+      },
+      {
+        id: 'panama-us-east',
+        name: 'East Asia–Panama–Norfolk',
+        origin: 'Kaohsiung',
+        dest: 'Norfolk',
+        points: [
+          [120.2, 22.6], [135.0, 21.0], [155.0, 19.5], [178.0, 17.5], [-155.0, 15.0],
+          [-125.0, 12.5], [-98.0, 9.8], [-79.9, 8.9], [-79.5, 9.4], [-77.5, 17.5],
+          [-74.5, 23.0], [-76.8, 30.5], [-75.9, 36.9]
+        ]
+      },
+      {
+        id: 'persian-gulf-east',
+        name: 'Arabian Gulf–East Asia Energy',
+        origin: 'Ras Laffan',
+        dest: 'Tokyo Bay',
+        points: [
+          [51.6, 25.9], [56.3, 26.5], [61.5, 22.5], [71.0, 15.0], [79.8, 5.5],
+          [94.5, 5.8], [101.2, 2.5], [104.4, 1.3], [111.5, 11.5], [121.5, 21.2],
+          [131.5, 29.5], [139.8, 35.2]
+        ]
+      },
+      {
+        id: 'south-atlantic-iron',
+        name: 'Brazil–China Capesize Iron Corridor',
+        origin: 'Ponta da Madeira',
+        dest: 'Qingdao',
+        points: [
+          [-44.3, -2.5], [-34.0, -5.5], [-18.0, -16.0], [2.0, -28.0], [18.4, -34.8],
+          [38.0, -30.0], [65.0, -18.0], [92.0, -6.5], [105.5, -5.9], [108.0, 1.5],
+          [115.0, 14.0], [122.5, 26.5], [120.4, 36.0]
+        ]
+      },
+      {
+        id: 'north-atlantic-express',
+        name: 'North Atlantic Container Bridge',
+        origin: 'Antwerp',
+        dest: 'Norfolk',
+        points: [
+          [4.2, 51.4], [1.2, 50.9], [-5.2, 49.5], [-18.0, 48.2], [-35.0, 45.5],
+          [-52.0, 42.0], [-67.0, 39.2], [-75.9, 36.9]
+        ]
+      }
+    ];
+
+    /**
+     * Continental Landmasses (Matte Charcoal Silhouettes)
+     */
+    const CONTINENTS = [
+      // North America
+      [[-168,65],[-162,60],[-150,60],[-138,59],[-126,50],[-124,40],[-117,32],[-106,22],[-92,15],[-84,9],[-78,8],[-82,16],[-88,21],[-97,26],[-90,29],[-82,25],[-80,31],[-75,36],[-70,42],[-64,45],[-54,47],[-62,53],[-78,53],[-79,62],[-95,69],[-115,70],[-136,69],[-156,71],[-168,65]],
+      // Greenland
+      [[-52,60],[-43,60],[-34,66],[-20,71],[-18,80],[-38,83],[-60,81],[-72,76],[-58,69],[-52,60]],
+      // South America
+      [[-78,8],[-72,12],[-61,10],[-50,1],[-35,-6],[-38,-14],[-41,-22],[-50,-30],[-58,-38],[-65,-46],[-68,-54],[-74,-53],[-73,-41],[-71,-30],[-71,-18],[-81,-5],[-78,8]],
+      // Europe
+      [[-9,37],[-9,43],[-2,43],[-4,48],[2,51],[8,54],[10,58],[5,61],[15,68],[28,71],[42,67],[58,69],[60,55],[45,48],[38,45],[29,41],[24,38],[16,38],[12,44],[5,43],[0,39],[-9,37]],
+      // UK & Ireland
+      [[-6,50],[-2,51],[1,52],[-2,56],[-5,58],[-6,55],[-6,50]],
+      [[-10,52],[-6,52],[-6,55],[-9,54],[-10,52]],
+      // Africa
+      [[-17,15],[-13,28],[-6,35],[10,37],[12,33],[25,32],[32,31],[36,24],[43,12],[51,12],[45,2],[40,-5],[41,-15],[35,-24],[28,-33],[18,-34],[15,-25],[12,-15],[12,-5],[9,4],[2,6],[-8,5],[-17,15]],
+      // Madagascar
+      [[44,-25],[47,-25],[50,-15],[48,-13],[44,-20],[44,-25]],
+      // Asia
+      [[29,41],[42,42],[52,40],[54,46],[60,55],[68,68],[95,75],[125,73],[155,70],[178,66],[162,56],[156,51],[142,53],[135,43],[128,35],[122,40],[121,31],[118,24],[108,21],[109,13],[103,2],[99,15],[92,22],[86,20],[80,9],[77,8],[72,20],[67,25],[57,26],[50,29],[48,20],[55,17],[44,13],[36,24],[34,32],[35,36],[29,41]],
+      // Japan
+      [[130,32],[136,34],[141,38],[145,44],[141,45],[139,39],[132,35],[130,32]],
+      // Philippines
+      [[120,18],[122,18],[126,7],[122,6],[119,10],[120,18]],
+      // Maritime SE Asia
+      [[96,5],[105,-5],[103,-6],[95,3],[96,5]],
+      [[106,-6],[114,-8],[114,-7],[106,-6]],
+      [[109,2],[117,6],[118,-3],[110,-3],[109,2]],
+      [[131,-1],[141,-3],[148,-10],[141,-9],[134,-4],[131,-1]],
+      // Australia & New Zealand
+      [[114,-22],[122,-17],[131,-12],[136,-12],[142,-11],[149,-21],[153,-28],[150,-37],[141,-38],[136,-35],[129,-32],[116,-35],[114,-28],[114,-22]],
+      [[172,-35],[178,-38],[174,-42],[167,-46],[170,-44],[174,-41],[172,-35]]
+    ];
+
+    /**
+     * ============================================================================
+     * 2. GENERATE 48 AUTHENTIC GLOBAL FREIGHT VESSELS
+     * ============================================================================
+     */
+    const VESSEL_TEMPLATES = [
+      // ULCV Container Ships
+      { name: 'MSC IRINA', imo: '9929429', flag: 'LIBERIA', cls: 'container', dwt: 240000, draft: 16.5, sog: 17.2, manifest: '24,346 TEU ultra-large container ship carrying containerized consumer electronics, automotive components, and refrigerated medical cargo.' },
+      { name: 'EVER ACE', imo: '9893890', flag: 'PANAMA', cls: 'container', dwt: 235579, draft: 16.2, sog: 16.8, manifest: '23,992 TEU Megamax-24 class container vessel executing slow-steaming fuel optimization along deep-water traffic lanes.' },
+      { name: 'CMA CGM JACQUES SAADE', imo: '9839179', flag: 'FRANCE', cls: 'container', dwt: 221251, draft: 16.0, sog: 17.5, manifest: 'LNG-powered 23,000 TEU flagship operating with dual-fuel cryogenic methane propulsion.' },
+      { name: 'MADRID MAERSK', imo: '9778791', flag: 'DENMARK', cls: 'container', dwt: 210019, draft: 16.4, sog: 16.4, manifest: 'Triple-E Mark II vessel carrying 20,568 TEU of mixed industrial machinery, textiles, and consolidated retail freight.' },
+      { name: 'OOCL SPAIN', imo: '9908126', flag: 'HONG KONG', cls: 'container', dwt: 232606, draft: 16.5, sog: 17.1, manifest: '24,188 TEU eco-class container leviathan fitted with smart hull-stress telemetry and bulbous bow optimization.' },
+      { name: 'HMM ALGECIRAS', imo: '9863297', flag: 'PANAMA', cls: 'container', dwt: 228283, draft: 16.3, sog: 16.9, manifest: '23,964 TEU ultra-large boxship transporting East Asian semiconductor equipment and European export machinery.' },
+      { name: 'ONE INNOVATION', imo: '9939137', flag: 'LIBERIA', cls: 'container', dwt: 235311, draft: 16.4, sog: 17.4, manifest: '24,136 TEU magenta-hulled ultra-large container ship on scheduled trans-oceanic liner rotation.' },
+      { name: 'COSCO SHIPPING UNIVERSE', imo: '9795610', flag: 'HONG KONG', cls: 'container', dwt: 215000, draft: 16.1, sog: 16.6, manifest: '21,237 TEU container vessel carrying heavy industrial goods, solar modules, and reefer containers.' },
+      { name: 'MSC TESSA', imo: '9930038', flag: 'LIBERIA', cls: 'container', dwt: 240739, draft: 16.5, sog: 17.0, manifest: '24,116 TEU vessel equipped with air-lubrication hull drag reduction and shaft generator systems.' },
+      { name: 'EVER ALOT', imo: '9893955', flag: 'PANAMA', cls: 'container', dwt: 241000, draft: 16.5, sog: 16.7, manifest: '24,004 TEU container ship maintaining steady 16.7-knot nocturnal cruise speed.' },
+      { name: 'MAERSK MC-KINNEY MOLLER', imo: '9619907', flag: 'DENMARK', cls: 'container', dwt: 194849, draft: 15.8, sog: 16.1, manifest: '18,340 TEU twin-skeg Triple-E vessel designed for ultra-low CO2 per container mile.' },
+      { name: 'HAPAG-LLOYD BERLIN EXPRESS', imo: '9540132', flag: 'GERMANY', cls: 'container', dwt: 229376, draft: 16.2, sog: 17.3, manifest: '23,664 TEU dual-fuel LNG container carrier servicing Northern European deep-water hubs.' },
+
+      // LNG Carriers
+      { name: 'MOZAH', imo: '9337755', flag: 'MARSHALL IS.', cls: 'lng', dwt: 128900, draft: 12.2, sog: 18.4, manifest: 'Q-Max membrane LNG carrier transporting 266,000 m³ of supercooled liquefied natural gas at -162°C.' },
+      { name: 'AL MAYEDA', imo: '9337767', flag: 'MARSHALL IS.', cls: 'lng', dwt: 128900, draft: 12.1, sog: 18.1, manifest: 'Q-Max LNG carrier equipped with onboard reliquefaction plant to minimize boil-off gas.' },
+      { name: 'CHRISTOPHE DE MARGERIE', imo: '9737187', flag: 'CYPRUS', cls: 'lng', dwt: 96779, draft: 11.8, sog: 17.6, manifest: 'Arc7 ice-breaking membrane LNG carrier (172,600 m³) operating across deep-water energy corridors.' },
+      { name: 'ENERGY PACIFIC', imo: '9862413', flag: 'JAPAN', cls: 'lng', dwt: 91200, draft: 11.5, sog: 17.9, manifest: 'Moss-type spherical tank LNG carrier delivering 165,000 m³ to East Asian regasification terminals.' },
+      { name: 'GASLOG WINDSOR', imo: '9825453', flag: 'BERMUDA', cls: 'lng', dwt: 95400, draft: 11.7, sog: 18.2, manifest: '180,000 m³ X-DF low-pressure dual-fuel membrane LNG carrier on long-haul transatlantic charter.' },
+      { name: 'FLEX RESOLUTE', imo: '9857365', flag: 'MARSHALL IS.', cls: 'lng', dwt: 94850, draft: 11.6, sog: 18.0, manifest: '173,400 m³ ME-GI high-pressure gas-injection LNG carrier maintaining precision thermal equilibrium.' },
+      { name: 'MARAN GAS APOLLONIA', imo: '9658240', flag: 'GREECE', cls: 'lng', dwt: 90100, draft: 11.5, sog: 17.7, manifest: '161,870 m³ TFDE membrane LNG tanker traversing deep oceanic basins.' },
+      { name: 'BW PAVILION LEEARA', imo: '9640633', flag: 'SINGAPORE', cls: 'lng', dwt: 90450, draft: 11.6, sog: 17.8, manifest: '161,880 m³ LNG carrier servicing Indo-Pacific utility terminal contracts.' },
+      { name: 'PRISM COURAGE', imo: '9888479', flag: 'PANAMA', cls: 'lng', dwt: 96200, draft: 11.8, sog: 18.3, manifest: '180,000 m³ next-gen Mark III Flex membrane LNG carrier with active sub-cooling.' },
+      { name: 'AL SHAMAL', imo: '9360881', flag: 'MARSHALL IS.', cls: 'lng', dwt: 109400, draft: 12.0, sog: 18.0, manifest: 'Q-Flex 217,000 m³ LNG carrier fitted with twin slow-speed diesel engines.' },
+      { name: 'CLEAN OCEAN', imo: '9637492', flag: 'MALTA', cls: 'lng', dwt: 90300, draft: 11.5, sog: 17.5, manifest: '161,870 m³ membrane LNG carrier bound for European floating storage regasification units.' },
+      { name: 'KNUTSEN CHENIER', imo: '9874129', flag: 'NORWAY', cls: 'lng', dwt: 95800, draft: 11.7, sog: 17.9, manifest: '174,000 m³ LNG tanker delivering US Gulf liquefaction cargoes across open ocean.' },
+
+      // Capesize Bulk Carriers
+      { name: 'VALE BRASIL', imo: '9488918', flag: 'MARSHALL IS.', cls: 'bulk', dwt: 402347, draft: 23.0, sog: 13.4, manifest: 'Valemax Very Large Ore Carrier (VLOC) laden with 395,000 metric tons of high-grade Carajás iron ore.' },
+      { name: 'ORE CHINA', imo: '9572329', flag: 'HONG KONG', cls: 'bulk', dwt: 401800, draft: 22.9, sog: 13.1, manifest: 'Second-generation VLOC bulk carrier with 7 reinforced cargo holds hauling metallurgical iron ore.' },
+      { name: 'BERGE EVEREST', imo: '9447536', flag: 'ISLE OF MAN', cls: 'bulk', dwt: 388000, draft: 22.8, sog: 13.2, manifest: 'Ultra-large ore carrier navigating deep-draft ocean corridors at steady 13.2 knots.' },
+      { name: 'PACIFIC RUBY', imo: '9614517', flag: 'SINGAPORE', cls: 'bulk', dwt: 181400, draft: 18.2, sog: 12.8, manifest: 'Capesize dry bulk carrier transporting 175,000 tons of coking coal and bauxite.' },
+      { name: 'CAPE HORIZON', imo: '9521980', flag: 'PANAMA', cls: 'bulk', dwt: 207800, draft: 18.5, sog: 13.0, manifest: 'Newcastlemax dry bulk vessel hauling thermal coal and iron ore pellets.' },
+      { name: 'STELLAR BANNER', imo: '9726803', flag: 'MARSHALL IS.', cls: 'bulk', dwt: 300660, draft: 21.4, sog: 13.3, manifest: 'VLOC dry bulk carrier equipped with rotor-sail wind-assist propulsion.' },
+      { name: 'MINERAL BELGIUM', imo: '9789116', flag: 'BELGIUM', cls: 'bulk', dwt: 208500, draft: 18.4, sog: 12.9, manifest: 'Capesize bulk carrier carrying South Atlantic iron ore concentrate.' },
+      { name: 'NSU QUEST', imo: '9654321', flag: 'JAPAN', cls: 'bulk', dwt: 250800, draft: 19.8, sog: 13.5, manifest: 'Wozmax ore carrier engineered specifically for deep-water Japanese steelworks berths.' },
+      { name: 'OLDENDORFF HEIDELBERG', imo: '9841225', flag: 'PORTUGAL', cls: 'bulk', dwt: 209100, draft: 18.5, sog: 13.1, manifest: 'Eco-Capesize bulker hauling bulk grain and mineral ores across trans-oceanic lanes.' },
+      { name: 'STAR POLARIS', imo: '9548811', flag: 'LIBERIA', cls: 'bulk', dwt: 179600, draft: 18.1, sog: 12.7, manifest: 'Capesize dry bulk carrier operating under low-RPM nocturnal fuel conservation.' },
+      { name: 'CORONA UTILITY', imo: '9701451', flag: 'PANAMA', cls: 'bulk', dwt: 182000, draft: 18.2, sog: 13.0, manifest: 'Wide-beam shallow-draft coal carrier supplying coastal baseload power terminals.' },
+      { name: 'KOTOBUKI MARU', imo: '9764192', flag: 'JAPAN', cls: 'bulk', dwt: 208800, draft: 18.4, sog: 13.2, manifest: 'Capesize iron ore carrier tracking steady great-circle course across deep ocean trenches.' },
+
+      // VLCC Crude Tankers
+      { name: 'TI EUROPE', imo: '9235268', flag: 'BELGIUM', cls: 'tanker', dwt: 441561, draft: 24.5, sog: 14.1, manifest: 'TI-class Ultra Large Crude Carrier (ULCC) holding 3.1 million barrels of crude oil in double-hulled segregated tanks.' },
+      { name: 'FRONT ALTAIR', imo: '9745902', flag: 'MARSHALL IS.', cls: 'tanker', dwt: 299995, draft: 21.6, sog: 14.4, manifest: 'Eco-VLCC crude tanker transporting 2.0 million barrels of Middle Eastern crude.' },
+      { name: 'EURONAV OCEANIA', imo: '9246633', flag: 'BELGIUM', cls: 'tanker', dwt: 441585, draft: 24.5, sog: 13.9, manifest: 'ULCC supertanker operating deep-water offshore single-point mooring transfers.' },
+      { name: 'MARAN CASSIOPEIA', imo: '9781449', flag: 'GREECE', cls: 'tanker', dwt: 319800, draft: 22.3, sog: 14.5, manifest: 'Scrubber-fitted VLCC crude carrier cruising smoothly at 14.5 knots.' },
+      { name: 'NEW TREASURE', imo: '9714927', flag: 'HONG KONG', cls: 'tanker', dwt: 308000, draft: 21.9, sog: 14.2, manifest: 'VLCC supertanker carrying heavy sour crude across Indian Ocean and South China Sea lanes.' },
+      { name: 'DHT JAGUAR', imo: '9707455', flag: 'HONG KONG', cls: 'tanker', dwt: 299900, draft: 21.6, sog: 14.3, manifest: 'Daewoo-built VLCC crude oil tanker with inert-gas safety blanket monitoring.' },
+      { name: 'NISSOS KEA', imo: '9889124', flag: 'MARSHALL IS.', cls: 'tanker', dwt: 300100, draft: 21.7, sog: 14.6, manifest: 'Modern eco-VLCC fitted with exhaust gas cleaning system and hull-coating drag reduction.' },
+      { name: 'gener8 STRENGTH', imo: '9722388', flag: 'MARSHALL IS.', cls: 'tanker', dwt: 300960, draft: 21.7, sog: 14.2, manifest: 'VLCC supertanker executing Cape of Good Hope transit with 2M barrels aboard.' },
+      { name: 'OLYMPIC LUCK', imo: '9691280', flag: 'GREECE', cls: 'tanker', dwt: 319200, draft: 22.2, sog: 14.4, manifest: 'VLCC crude tanker maintaining steady course through deep-water shipping lanes.' },
+      { name: 'XIN RUN YANG', imo: '9769881', flag: 'CHINA', cls: 'tanker', dwt: 308500, draft: 22.0, sog: 14.1, manifest: 'VLCC supertanker equipped with twin-blade energy-saving rudder bulb.' },
+      { name: 'BUNGA KASTURI DUA', imo: '9288813', flag: 'MALAYSIA', cls: 'tanker', dwt: 300542, draft: 21.6, sog: 14.0, manifest: 'VLCC tanker operating between Arabian Gulf loading terminals and East Asian refineries.' },
+      { name: 'TSURUSAKI', imo: '9741190', flag: 'JAPAN', cls: 'tanker', dwt: 312000, draft: 22.1, sog: 14.3, manifest: 'Malacca-max VLCC designed specifically to maximize cargo draft through the Strait of Malacca.' }
+    ];
+
+    /**
+     * ============================================================================
+     * 3. APPLICATION STATE & CAMERA ENGINE
+     * ============================================================================
+     */
+    const state = {
+      classFilter: 'all',
+      selectedEntity: null, // { type: 'vessel' | 'cape', data }
+      camera: {
+        centerLon: 18,
+        centerLat: 14,
+        zoom: 1.05,
+        targetLon: 18,
+        targetLat: 14,
+        targetZoom: 1.05
+      },
+      isDragging: false,
+      dragStart: { x: 0, y: 0 },
+      camStart: { lon: 18, lat: 14 },
+      pinchStartDist: 0,
+      pinchStartZoom: 1.05,
+      vessels: [],
+      sonarRings: [], // { lon, lat, radius, alpha, color }
+      time: 0
+    };
+
+    const canvas = document.getElementById('maritime-canvas');
+    const ctx = canvas.getContext('2d');
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    function resizeCanvas() {
+      width = window.innerWidth;
+      height = window.innerHeight;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = width * dpr;
+      canvas.height = height * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      if (state.camera.zoom === 1.05 && width < 700) {
+        state.camera.zoom = 1.25;
+        state.camera.targetZoom = 1.25;
+      }
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    function lonLatToScreen(lon, lat) {
+      const baseScale = Math.max(width / 360, height / 190) * state.camera.zoom;
+      const x = width / 2 + (lon - state.camera.centerLon) * baseScale;
+      const y = height / 2 - (lat - state.camera.centerLat) * baseScale * 1.15;
+      return { x, y };
+    }
+
+    function screenToLonLat(x, y) {
+      const baseScale = Math.max(width / 360, height / 190) * state.camera.zoom;
+      const lon = state.camera.centerLon + (x - width / 2) / baseScale;
+      const lat = state.camera.centerLat - (y - height / 2) / (baseScale * 1.15);
+      return { lon, lat };
+    }
+
+    /**
+     * Hydrate 48 Vessels distributed evenly across all 7 global corridors
+     */
+    function initVessels() {
+      state.vessels = VESSEL_TEMPLATES.map((tpl, idx) => {
+        const corridor = SHIPPING_CORRIDORS[idx % SHIPPING_CORRIDORS.length];
+        const progress = ((idx * 0.193) + Math.random() * 0.08) % 1;
+        const direction = idx % 3 === 0 ? -1 : 1;
+        // Slight lateral lane offset so opposing traffic separates cleanly
+        const laneOffsetLat = direction * 0.28;
+        const pos = evaluateCorridorPosition(corridor.points, progress, direction, laneOffsetLat);
+
+        return {
+          ...tpl,
+          id: `v-${idx}`,
+          corridor,
+          progress,
+          direction,
+          laneOffsetLat,
+          lon: pos.lon,
+          lat: pos.lat,
+          cog: pos.cog,
+          wake: []
+        };
+      });
+    }
+
+    function evaluateCorridorPosition(points, t, direction, laneOffsetLat) {
+      const segs = [];
+      let total = 0;
+      for (let i = 0; i < points.length - 1; i++) {
+        const [lon1, lat1] = points[i];
+        const [lon2, lat2] = points[i + 1];
+        if (Math.abs(lon2 - lon1) > 180) continue;
+        const len = Math.hypot(lon2 - lon1, lat2 - lat1);
+        segs.push({ lon1, lat1, lon2, lat2, len });
+        total += len;
+      }
+
+      let dist = Math.max(0, Math.min(1, t)) * total;
+      for (const s of segs) {
+        if (dist <= s.len) {
+          const r = s.len === 0 ? 0 : dist / s.len;
+          const lon = s.lon1 + (s.lon2 - s.lon1) * r;
+          const lat = s.lat1 + (s.lat2 - s.lat1) * r + laneOffsetLat;
+          const dx = direction > 0 ? (s.lon2 - s.lon1) : (s.lon1 - s.lon2);
+          const dy = direction > 0 ? (s.lat2 - s.lat1) : (s.lat1 - s.lat2);
+          const rad = Math.atan2(dx, dy);
+          const cog = Math.round(((rad * 180 / Math.PI) + 360) % 360);
+          return { lon, lat, cog };
+        }
+        dist -= s.len;
+      }
+      const last = points[points.length - 1];
+      return { lon: last[0], lat: last[1] + laneOffsetLat, cog: 90 };
+    }
+
+    initVessels();
+
+    /**
+     * ============================================================================
+     * 4. PROCEDURAL WEB AUDIO API MARITIME & HYDROPHONE SYNTHESIZER
+     * ============================================================================
+     */
+    const audio = {
+      ctx: null,
+      masterGain: null,
+      oceanGain: null,
+      engineGain: null,
+      hornGain: null,
+      engineOsc1: null,
+      engineOsc2: null,
+      engineLfo: null,
+      isPlaying: false,
+      mix: { ocean: 0.70, engine: 0.60, horn: 0.55 },
+      hornInterval: null,
+      sleepEndTime: null,
+      sleepInterval: null
+    };
+
+    function initAudioGraph() {
+      if (audio.ctx) return;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      audio.ctx = new AudioCtx();
+
+      audio.masterGain = audio.ctx.createGain();
+      audio.masterGain.gain.value = 0.0001;
+      audio.masterGain.connect(audio.ctx.destination);
+
+      // 1. Deep-Sea Hydrophone Bed (Brown/Pink noise through sweeping lowpass)
+      const bufSize = audio.ctx.sampleRate * 4;
+      const noiseBuf = audio.ctx.createBuffer(1, bufSize, audio.ctx.sampleRate);
+      const out = noiseBuf.getChannelData(0);
+      let b0 = 0, b1 = 0, b2 = 0, lastBrown = 0;
+      for (let i = 0; i < bufSize; i++) {
+        const white = Math.random() * 2 - 1;
+        b0 = 0.997 * b0 + white * 0.029;
+        b1 = 0.985 * b1 + white * 0.032;
+        b2 = 0.950 * b2 + white * 0.048;
+        lastBrown = (lastBrown + 0.02 * white) / 1.02;
+        out[i] = (b0 + b1 + b2 + lastBrown * 2.4) * 0.45;
+      }
+
+      const oceanSrc = audio.ctx.createBufferSource();
+      oceanSrc.buffer = noiseBuf;
+      oceanSrc.loop = true;
+
+      const oceanFilter = audio.ctx.createBiquadFilter();
+      oceanFilter.type = 'lowpass';
+      oceanFilter.frequency.value = 165;
+      oceanFilter.Q.value = 1.1;
+
+      audio.oceanGain = audio.ctx.createGain();
+      audio.oceanGain.gain.value = audio.mix.ocean * 0.55;
+
+      oceanSrc.connect(oceanFilter);
+      oceanFilter.connect(audio.oceanGain);
+      audio.oceanGain.connect(audio.masterGain);
+      oceanSrc.start();
+
+      // 2. Distant Low-Frequency Ship Engine Throb (38Hz-55Hz pulse)
+      audio.engineOsc1 = audio.ctx.createOscillator();
+      audio.engineOsc2 = audio.ctx.createOscillator();
+      audio.engineOsc1.type = 'sine';
+      audio.engineOsc2.type = 'triangle';
+      audio.engineOsc1.frequency.value = 44;
+      audio.engineOsc2.frequency.value = 88;
+
+      const engineFilter = audio.ctx.createBiquadFilter();
+      engineFilter.type = 'lowpass';
+      engineFilter.frequency.value = 115;
+
+      const pulseGain = audio.ctx.createGain();
+      pulseGain.gain.value = 0.55;
+
+      // Rhythmic piston throb LFO
+      audio.engineLfo = audio.ctx.createOscillator();
+      audio.engineLfo.type = 'sine';
+      audio.engineLfo.frequency.value = 1.65; // ~99 RPM slow-speed marine diesel
+      const lfoDepth = audio.ctx.createGain();
+      lfoDepth.gain.value = 0.35;
+      audio.engineLfo.connect(lfoDepth);
+      lfoDepth.connect(pulseGain.gain);
+
+      audio.engineGain = audio.ctx.createGain();
+      audio.engineGain.gain.value = audio.mix.engine * 0.42;
+
+      audio.engineOsc1.connect(engineFilter);
+      audio.engineOsc2.connect(engineFilter);
+      engineFilter.connect(pulseGain);
+      pulseGain.connect(audio.engineGain);
+      audio.engineGain.connect(audio.masterGain);
+
+      audio.engineOsc1.start();
+      audio.engineOsc2.start();
+      audio.engineLfo.start();
+
+      // 3. Coastal Foghorn Bus
+      audio.hornGain = audio.ctx.createGain();
+      audio.hornGain.gain.value = audio.mix.horn * 0.35;
+      audio.hornGain.connect(audio.masterGain);
+
+      // Periodic distant diaphone foghorn when coastal cape is visible
+      audio.hornInterval = setInterval(() => {
+        if (!audio.isPlaying) return;
+        const visibleCape = findNearestVisibleCape();
+        if (visibleCape && Math.random() < 0.65) {
+          triggerFoghorn(false, visibleCape.foghornFreqs);
+        }
+      }, 14000);
+    }
+
+    function toggleMasterAudio() {
+      initAudioGraph();
+      if (audio.ctx.state === 'suspended') {
+        audio.ctx.resume();
+      }
+      audio.isPlaying = !audio.isPlaying;
+      const now = audio.ctx.currentTime;
+
+      const pillLabel = document.getElementById('audio-pill-label');
+      const masterBtn = document.getElementById('master-audio-toggle');
+
+      if (audio.isPlaying) {
+        audio.masterGain.gain.cancelScheduledValues(now);
+        audio.masterGain.gain.setValueAtTime(Math.max(0.0001, audio.masterGain.gain.value), now);
+        audio.masterGain.gain.exponentialRampToValueAtTime(0.85, now + 1.5);
+        pillLabel.textContent = 'Ocean Audio Live';
+        masterBtn.textContent = 'Mute Audio';
+        masterBtn.className = 'px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-500/20 text-amber-200 border border-amber-400/40 active:scale-95 transition';
+        syncEngineToVessel();
+      } else {
+        audio.masterGain.gain.cancelScheduledValues(now);
+        audio.masterGain.gain.setTargetAtTime(0.0001, now, 0.35);
+        pillLabel.textContent = 'Ocean Audio Off';
+        masterBtn.textContent = 'Start Audio';
+        masterBtn.className = 'px-3 py-1.5 rounded-xl text-xs font-semibold bg-teal-500/20 text-teal-200 border border-teal-400/40 active:scale-95 transition';
+      }
+    }
+
+    function setLayerGain(layer, pct) {
+      const val = pct / 100;
+      audio.mix[layer] = val;
+      document.getElementById(`mix-${layer}-val`).textContent = `${pct}%`;
+      if (!audio.ctx) return;
+      const now = audio.ctx.currentTime;
+      if (layer === 'ocean' && audio.oceanGain) {
+        audio.oceanGain.gain.setTargetAtTime(val * 0.55, now, 0.1);
+      } else if (layer === 'engine' && audio.engineGain) {
+        audio.engineGain.gain.setTargetAtTime(val * 0.42, now, 0.1);
+      } else if (layer === 'horn' && audio.hornGain) {
+        audio.hornGain.gain.setTargetAtTime(val * 0.35, now, 0.1);
+      }
+    }
+
+    function syncEngineToVessel() {
+      // Modulate engine pitch & RPM tempo from selected vessel or closest vessel to viewport center
+      let refVessel = state.selectedEntity?.type === 'vessel' ? state.selectedEntity.data : null;
+      if (!refVessel) {
+        let bestDist = Infinity;
+        for (const v of state.vessels) {
+          const d = Math.hypot(v.lon - state.camera.centerLon, v.lat - state.camera.centerLat);
+          if (d < bestDist) {
+            bestDist = d;
+            refVessel = v;
+          }
+        }
+      }
+      if (!refVessel) return;
+
+      // Larger DWT = deeper sub-bass; faster SOG = faster piston pulse
+      const baseHz = Math.max(38, Math.min(54, 52 - (refVessel.dwt / 450000) * 14));
+      const pulseHz = 1.15 + (refVessel.sog / 20) * 0.9;
+
+      document.getElementById('engine-rpm-tag').textContent = `(${Math.round(baseHz)} Hz · ${refVessel.sog.toFixed(1)} kts)`;
+
+      if (audio.ctx && audio.engineOsc1 && audio.engineLfo) {
+        const now = audio.ctx.currentTime;
+        audio.engineOsc1.frequency.setTargetAtTime(baseHz, now, 0.4);
+        audio.engineOsc2.frequency.setTargetAtTime(baseHz * 2, now, 0.4);
+        audio.engineLfo.frequency.setTargetAtTime(pulseHz, now, 0.4);
+      }
+    }
+
+    /**
+     * Synthesizes a two-tone maritime diaphone / tyfon foghorn with long oceanic decay
+     */
+    function triggerFoghorn(forceStart = false, freqs = [138, 103]) {
+      if (forceStart && !audio.isPlaying) {
+        toggleMasterAudio();
+      }
+      if (!audio.ctx || !audio.isPlaying) return;
+
+      const ctx = audio.ctx;
+      const now = ctx.currentTime;
+
+      const oscMain = ctx.createOscillator();
+      const oscSub = ctx.createOscillator();
+      oscMain.type = 'sawtooth';
+      oscSub.type = 'triangle';
+
+      // Two-tone diaphone drop (high note -> characteristic lower grunt)
+      const [fHigh, fLow] = freqs;
+      oscMain.frequency.setValueAtTime(fHigh, now);
+      oscMain.frequency.setValueAtTime(fHigh, now + 1.35);
+      oscMain.frequency.exponentialRampToValueAtTime(fLow, now + 1.55);
+
+      oscSub.frequency.setValueAtTime(fHigh * 0.5, now);
+      oscSub.frequency.setValueAtTime(fHigh * 0.5, now + 1.35);
+      oscSub.frequency.exponentialRampToValueAtTime(fLow * 0.5, now + 1.55);
+
+      const filter = ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(340, now);
+      filter.frequency.exponentialRampToValueAtTime(190, now + 3.6);
+
+      const env = ctx.createGain();
+      env.gain.setValueAtTime(0.0001, now);
+      env.gain.exponentialRampToValueAtTime(0.28, now + 0.35);
+      env.gain.setValueAtTime(0.26, now + 2.3);
+      env.gain.exponentialRampToValueAtTime(0.0001, now + 4.4);
+
+      oscMain.connect(filter);
+      oscSub.connect(filter);
+      filter.connect(env);
+      env.connect(audio.hornGain);
+
+      oscMain.start(now);
+      oscSub.start(now);
+      oscMain.stop(now + 4.5);
+      oscSub.stop(now + 4.5);
+    }
+
+    function setSleepTimer(minutes) {
+      document.querySelectorAll('.sleep-btn').forEach(btn => {
+        const m = Number(btn.dataset.sleep);
+        btn.className = m === minutes
+          ? 'sleep-btn py-2 rounded-xl text-xs font-mono-tech bg-amber-500/20 text-amber-200 border border-amber-400/50'
+          : 'sleep-btn py-2 rounded-xl text-xs font-mono-tech bg-slate-800 text-slate-300 border border-slate-700';
+      });
+
+      if (audio.sleepInterval) clearInterval(audio.sleepInterval);
+      const pillBadge = document.getElementById('sleep-pill-badge');
+      const countdownEl = document.getElementById('sleep-countdown-label');
+
+      if (minutes === 0) {
+        audio.sleepEndTime = null;
+        pillBadge.classList.add('hidden');
+        countdownEl.textContent = 'Timer Off';
+        if (audio.isPlaying && audio.masterGain && audio.ctx) {
+          audio.masterGain.gain.setTargetAtTime(0.85, audio.ctx.currentTime, 0.3);
+        }
+        return;
+      }
+
+      if (!audio.isPlaying) {
+        toggleMasterAudio();
+      }
+
+      audio.sleepEndTime = Date.now() + minutes * 60 * 1000;
+      pillBadge.classList.remove('hidden');
+
+      audio.sleepInterval = setInterval(() => {
+        const remMs = audio.sleepEndTime - Date.now();
+        if (remMs <= 0) {
+          clearInterval(audio.sleepInterval);
+          if (audio.isPlaying) toggleMasterAudio();
+          setSleepTimer(0);
+          showToast('Sleep fade complete · Ocean audio muted');
+          return;
+        }
+        const totalSec = Math.ceil(remMs / 1000);
+        const mins = Math.floor(totalSec / 60);
+        const secs = totalSec % 60;
+        const txt = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+        pillBadge.textContent = txt;
+        countdownEl.textContent = `Fading in ${txt}`;
+
+        // Exponential gain fade over the final 3 minutes
+        if (totalSec <= 180 && audio.masterGain && audio.ctx) {
+          const r = Math.max(0.001, totalSec / 180);
+          audio.masterGain.gain.setTargetAtTime(0.85 * (r * r), audio.ctx.currentTime, 0.5);
+        }
+      }, 1000);
+
+      showToast(`Sleep fade set for ${minutes} minutes`);
+    }
+
+    function toggleAudioPopover() {
+      document.getElementById('audio-popover').classList.toggle('hidden');
+    }
+
+    /**
+     * ============================================================================
+     * 5. NAVIGATION, FILTERS & TELEMETRY INSPECTION DRAWER
+     * ============================================================================
+     */
+    function jumpToPreset(key) {
+      const p = REGION_PRESETS[key];
+      if (!p) return;
+      state.camera.targetLon = p.lon;
+      state.camera.targetLat = p.lat;
+      state.camera.targetZoom = key === 'global' && width < 700 ? 1.25 : p.zoom;
+
+      document.querySelectorAll('.preset-pill').forEach(btn => {
+        btn.className = btn.dataset.preset === key
+          ? 'preset-pill active shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium bg-cyan-500/20 text-cyan-200 border border-cyan-400/50 transition active:scale-95'
+          : 'preset-pill shrink-0 px-3 py-1.5 rounded-xl text-xs font-medium bg-[#070C14]/88 text-slate-300 border border-slate-800 hover:border-cyan-400/30 transition active:scale-95';
+      });
+      syncEngineToVessel();
+    }
+
+    function zoomMap(factor) {
+      state.camera.targetZoom = Math.min(6.0, Math.max(0.85, state.camera.targetZoom * factor));
+    }
+
+    function setVesselFilter(cls) {
+      state.classFilter = cls;
+      document.querySelectorAll('.class-filter-btn').forEach(btn => {
+        const active = btn.dataset.class === cls;
+        btn.className = active
+          ? 'class-filter-btn active shrink-0 flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold bg-cyan-500/20 text-cyan-200 border border-cyan-400/50 transition active:scale-95'
+          : 'class-filter-btn shrink-0 flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-medium bg-slate-900/90 text-slate-300 border border-slate-800 transition active:scale-95';
+      });
+    }
+
+    function getNearestFeatureText(lon, lat) {
+      let bestName = 'Abyssal Basin';
+      let bestDist = Infinity;
+
+      for (const cape of COASTAL_CAPES) {
+        const d = Math.hypot(lon - cape.lon, lat - cape.lat);
+        if (d < bestDist) {
+          bestDist = d;
+          bestName = cape.name.split('(')[0].trim();
+        }
+      }
+      for (const tr of OCEANIC_TRENCHES) {
+        for (const [tlon, tlat] of tr.points) {
+          const d = Math.hypot(lon - tlon, lat - tlat);
+          if (d < bestDist) {
+            bestDist = d;
+            bestName = tr.name;
+          }
+        }
+      }
+      const approxDepth = bestName.includes('TRENCH') ? '6,800+ m' : bestDist < 8 ? '55–220 m' : '4,250 m';
+      return `Near ${bestName} · Depth ~${approxDepth}`;
+    }
+
+    function selectVessel(v) {
+      state.selectedEntity = { type: 'vessel', data: v };
+      state.camera.targetLon = v.lon;
+      state.camera.targetLat = v.lat;
+      state.camera.targetZoom = Math.max(state.camera.targetZoom, 2.2);
+
+      const badge = document.getElementById('drawer-class-badge');
+      const classMap = {
+        container: { text: 'ULCV CONTAINER', cls: 'bg-amber-500/20 text-amber-300 border-amber-400/40' },
+        lng:       { text: 'LNG CARRIER',    cls: 'bg-cyan-500/20 text-cyan-300 border-cyan-400/40' },
+        bulk:      { text: 'CAPESIZE BULK',  cls: 'bg-orange-500/20 text-orange-300 border-orange-400/40' },
+        tanker:    { text: 'VLCC TANKER',    cls: 'bg-rose-500/20 text-rose-300 border-rose-400/40' }
+      };
+      const meta = classMap[v.cls];
+      badge.textContent = meta.text;
+      badge.className = `text-[10px] font-mono-tech uppercase tracking-wider px-2 py-0.5 rounded-md border ${meta.cls}`;
+
+      document.getElementById('drawer-imo-badge').textContent = `IMO ${v.imo} · ${v.flag}`;
+      document.getElementById('drawer-title').textContent = v.name;
+      document.getElementById('drawer-proximity').textContent = getNearestFeatureText(v.lon, v.lat);
+
+      document.getElementById('vessel-metrics-grid').classList.remove('hidden');
+      document.getElementById('metric-dwt').textContent = `${v.dwt.toLocaleString()} t`;
+      document.getElementById('metric-draft').textContent = `${v.draft.toFixed(1)} m`;
+      document.getElementById('metric-sog').textContent = `${v.sog.toFixed(1)} kts`;
+      document.getElementById('metric-cog').textContent = `${String(v.cog).padStart(3, '0')}°`;
+
+      document.getElementById('voyage-progress-box').classList.remove('hidden');
+      const origin = v.direction > 0 ? v.corridor.origin : v.corridor.dest;
+      const dest = v.direction > 0 ? v.corridor.dest : v.corridor.origin;
+      const pct = Math.round((v.direction > 0 ? v.progress : 1 - v.progress) * 100);
+      document.getElementById('voyage-origin').textContent = origin;
+      document.getElementById('voyage-dest').textContent = dest;
+      document.getElementById('voyage-pct').textContent = `${pct}%`;
+      document.getElementById('voyage-bar-fill').style.width = `${pct}%`;
+      document.getElementById('voyage-corridor').textContent = v.corridor.name.toUpperCase();
+
+      document.getElementById('acoustic-action-title').textContent = 'Acoustic Hydrophone Lock';
+      document.getElementById('acoustic-action-sub').textContent = `Engine throb synced to ${v.sog.toFixed(1)} kts (${v.dwt.toLocaleString()} DWT)`;
+      document.getElementById('ping-horn-btn').textContent = 'Ping / Sound Horn';
+
+      document.getElementById('manifest-header').textContent = 'CARGO MANIFEST & HULL NOTES';
+      document.getElementById('manifest-body').textContent = v.manifest;
+
+      syncEngineToVessel();
+      spawnSonarRing(v.lon, v.lat, '#22D3EE');
+      openInspector();
+    }
+
+    function selectCape(cape) {
+      state.selectedEntity = { type: 'cape', data: cape };
+      state.camera.targetLon = cape.lon;
+      state.camera.targetLat = cape.lat;
+      state.camera.targetZoom = Math.max(state.camera.targetZoom, 2.8);
+
+      const badge = document.getElementById('drawer-class-badge');
+      badge.textContent = 'COASTAL CAPE & VTS BEACON';
+      badge.className = 'text-[10px] font-mono-tech uppercase tracking-wider px-2 py-0.5 rounded-md border bg-teal-500/20 text-teal-300 border-teal-400/40';
+
+      document.getElementById('drawer-imo-badge').textContent = `NOMINAL RANGE ${cape.rangeNm} NM`;
+      document.getElementById('drawer-title').textContent = cape.name;
+      document.getElementById('drawer-proximity').textContent = cape.region;
+
+      document.getElementById('vessel-metrics-grid').classList.add('hidden');
+      document.getElementById('voyage-progress-box').classList.add('hidden');
+
+      document.getElementById('acoustic-action-title').textContent = 'Diaphone Foghorn Station';
+      document.getElementById('acoustic-action-sub').textContent = `Two-tone acoustic signature: ${cape.foghornFreqs[0]} Hz / ${cape.foghornFreqs[1]} Hz`;
+      document.getElementById('ping-horn-btn').textContent = 'Sound Foghorn';
+
+      document.getElementById('manifest-header').textContent = 'MARITIME NAVIGATION BRIEF';
+      document.getElementById('manifest-body').textContent = cape.notes;
+
+      spawnSonarRing(cape.lon, cape.lat, '#2DD4BF');
+      openInspector();
+    }
+
+    function pingSelectedEntity() {
+      if (!state.selectedEntity) return;
+      if (state.selectedEntity.type === 'cape') {
+        const cape = state.selectedEntity.data;
+        triggerFoghorn(true, cape.foghornFreqs);
+        spawnSonarRing(cape.lon, cape.lat, '#2DD4BF');
+        showToast(`Diaphone Foghorn: ${cape.name.split('(')[0].trim()}`);
+      } else {
+        const v = state.selectedEntity.data;
+        // Deep ship tyfon horn (lower frequency based on DWT)
+        const base = v.dwt > 220000 ? 88 : 108;
+        triggerFoghorn(true, [base, Math.round(base * 0.75)]);
+        spawnSonarRing(v.lon, v.lat, '#F59E0B');
+        showToast(`Ship Tyfon & Sonar Ping: ${v.name}`);
+      }
+    }
+
+    function spawnSonarRing(lon, lat, color) {
+      state.sonarRings.push({ lon, lat, radius: 4, alpha: 0.95, color });
+    }
+
+    function openInspector() {
+      const drawer = document.getElementById('inspector-drawer');
+      drawer.classList.remove('translate-y-full', 'md:translate-x-[120%]');
+      document.getElementById('cargo-filter-bar').classList.add('hidden');
+    }
+
+    function closeInspector() {
+      const drawer = document.getElementById('inspector-drawer');
+      drawer.classList.add('translate-y-full', 'md:translate-x-[120%]');
+      document.getElementById('cargo-filter-bar').classList.remove('hidden');
+      state.selectedEntity = null;
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast-banner');
+      el.textContent = msg;
+      el.classList.remove('opacity-0');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.add('opacity-0'), 2600);
+    }
+
+    function findNearestVisibleCape() {
+      for (const cape of COASTAL_CAPES) {
+        const pt = lonLatToScreen(cape.lon, cape.lat);
+        if (pt.x >= 0 && pt.x <= width && pt.y >= 0 && pt.y <= height) {
+          return cape;
+        }
+      }
+      return null;
+    }
+
+    /**
+     * ============================================================================
+     * 6. TOUCH & POINTER GESTURES (PAN, PINCH-ZOOM, TAP HIT-TESTING)
+     * ============================================================================
+     */
+    let pointerDownPos = { x: 0, y: 0 };
+
+    canvas.addEventListener('pointerdown', (e) => {
+      state.isDragging = true;
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+      state.dragStart = { x: e.clientX, y: e.clientY };
+      state.camStart = { lon: state.camera.targetLon, lat: state.camera.targetLat };
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (!state.isDragging) return;
+      const baseScale = Math.max(width / 360, height / 190) * state.camera.zoom;
+      const dx = e.clientX - state.dragStart.x;
+      const dy = e.clientY - state.dragStart.y;
+      state.camera.targetLon = Math.max(-180, Math.min(180, state.camStart.lon - dx / baseScale));
+      state.camera.targetLat = Math.max(-75, Math.min(78, state.camStart.lat + dy / (baseScale * 1.15)));
+    });
+
+    canvas.addEventListener('pointerup', (e) => {
+      state.isDragging = false;
+      const moveDist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+      if (moveDist < 10) {
+        handleMapTap(e.clientX, e.clientY);
+      } else {
+        syncEngineToVessel();
+      }
+    });
+
+    canvas.addEventListener('touchstart', (e) => {
+      if (e.touches.length === 2) {
+        state.isDragging = false;
+        state.pinchStartDist = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+        state.pinchStartZoom = state.camera.targetZoom;
+      }
+    }, { passive: true });
+
+    canvas.addEventListener('touchmove', (e) => {
+      if (e.touches.length === 2 && state.pinchStartDist > 0) {
+        const dist = Math.hypot(
+          e.touches[0].clientX - e.touches[1].clientX,
+          e.touches[0].clientY - e.touches[1].clientY
+        );
+        state.camera.targetZoom = Math.min(6.0, Math.max(0.85, state.pinchStartZoom * (dist / state.pinchStartDist)));
+      }
+    }, { passive: true });
+
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      zoomMap(e.deltaY < 0 ? 1.15 : 0.87);
+    }, { passive: false });
+
+    function handleMapTap(x, y) {
+      // 1. Check Vessels first (generous 24px touch radius)
+      let closestVessel = null;
+      let minVDist = 24;
+      for (const v of state.vessels) {
+        if (state.classFilter !== 'all' && v.cls !== state.classFilter) continue;
+        const pt = lonLatToScreen(v.lon, v.lat);
+        const d = Math.hypot(x - pt.x, y - pt.y);
+        if (d < minVDist) {
+          minVDist = d;
+          closestVessel = v;
+        }
+      }
+      if (closestVessel) {
+        selectVessel(closestVessel);
+        return;
+      }
+
+      // 2. Check Coastal Capes / Lighthouses (26px touch radius)
+      for (const cape of COASTAL_CAPES) {
+        const pt = lonLatToScreen(cape.lon, cape.lat);
+        if (Math.hypot(x - pt.x, y - pt.y) < 26) {
+          selectCape(cape);
+          return;
+        }
+      }
+    }
+
+    /**
+     * ============================================================================
+     * 7. 60FPS BATHYMETRIC & MARITIME AIS RENDER LOOP
+     * ============================================================================
+     */
+    const CLASS_COLORS = {
+      container: '#F59E0B',
+      lng:       '#22D3EE',
+      bulk:      '#C27849',
+      tanker:    '#FB7185'
+    };
+
+    function renderLoop() {
+      const dt = 0.016;
+      state.time += dt;
+
+      // Smooth camera easing
+      state.camera.centerLon += (state.camera.targetLon - state.camera.centerLon) * 0.14;
+      state.camera.centerLat += (state.camera.targetLat - state.camera.centerLat) * 0.14;
+      state.camera.zoom += (state.camera.targetZoom - state.camera.zoom) * 0.14;
+
+      // 1. Deep Abyssal Background
+      ctx.fillStyle = '#04070B';
+      ctx.fillRect(0, 0, width, height);
+
+      // 2. Bathymetric Lat/Lon Graticule
+      ctx.strokeStyle = 'rgba(34, 211, 238, 0.045)';
+      ctx.lineWidth = 1;
+      for (let lon = -180; lon <= 180; lon += 30) {
+        const p1 = lonLatToScreen(lon, 85);
+        const p2 = lonLatToScreen(lon, -75);
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+      }
+      for (let lat = -60; lat <= 75; lat += 15) {
+        const p1 = lonLatToScreen(-180, lat);
+        const p2 = lonLatToScreen(180, lat);
+        ctx.beginPath();
+        ctx.moveTo(p1.x, p1.y);
+        ctx.lineTo(p2.x, p2.y);
+        ctx.stroke();
+      }
+
+      // 3. Oceanic Trenches (Deep Abyssal Fault Lines)
+      ctx.save();
+      ctx.strokeStyle = 'rgba(45, 212, 191, 0.24)';
+      ctx.lineWidth = 2.4;
+      ctx.setLineDash([5, 4]);
+      for (const tr of OCEANIC_TRENCHES) {
+        ctx.beginPath();
+        tr.points.forEach(([lon, lat], idx) => {
+          const pt = lonLatToScreen(lon, lat);
+          if (idx === 0) ctx.moveTo(pt.x, pt.y);
+          else ctx.lineTo(pt.x, pt.y);
+        });
+        ctx.stroke();
+
+        // Trench label
+        const midPt = tr.points[Math.floor(tr.points.length / 2)];
+        const lbl = lonLatToScreen(midPt[0], midPt[1]);
+        ctx.font = '500 9px "JetBrains Mono", monospace';
+        ctx.fillStyle = 'rgba(45, 212, 191, 0.55)';
+        ctx.fillText(tr.name, lbl.x + 6, lbl.y + 3);
+      }
+      ctx.restore();
+
+      // 4. Shipping Corridor Guides (Subtle Dashed Lanes)
+      ctx.save();
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.085)';
+      ctx.lineWidth = 1;
+      for (const corr of SHIPPING_CORRIDORS) {
+        ctx.beginPath();
+        let pen = false;
+        for (let i = 0; i < corr.points.length; i++) {
+          const [lon, lat] = corr.points[i];
+          if (i > 0 && Math.abs(lon - corr.points[i - 1][0]) > 180) pen = false;
+          const pt = lonLatToScreen(lon, lat);
+          if (!pen) { ctx.moveTo(pt.x, pt.y); pen = true; }
+          else ctx.lineTo(pt.x, pt.y);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // 5. Continental Landmasses with Multi-Layered Continental Shelf Bathymetry
+      ctx.save();
+      // Outer bathyal shelf halo
+      ctx.strokeStyle = 'rgba(34, 211, 238, 0.09)';
+      ctx.lineWidth = 9;
+      ctx.lineJoin = 'round';
+      for (const poly of CONTINENTS) {
+        ctx.beginPath();
+        poly.forEach(([lon, lat], idx) => {
+          const pt = lonLatToScreen(lon, lat);
+          if (idx === 0) ctx.moveTo(pt.x, pt.y);
+          else ctx.lineTo(pt.x, pt.y);
+        });
+        ctx.closePath();
+        ctx.stroke();
+      }
+
+      // Inner littoral shelf halo
+      ctx.strokeStyle = 'rgba(45, 212, 191, 0.14)';
+      ctx.lineWidth = 3.5;
+      for (const poly of CONTINENTS) {
+        ctx.beginPath();
+        poly.forEach(([lon, lat], idx) => {
+          const pt = lonLatToScreen(lon, lat);
+          if (idx === 0) ctx.moveTo(pt.x, pt.y);
+          else ctx.lineTo(pt.x, pt.y);
+        });
+        ctx.closePath();
+        ctx.stroke();
+      }
+
+      // Matte Charcoal Landmass Fill
+      ctx.fillStyle = '#0A1019';
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.24)';
+      ctx.lineWidth = 1.1;
+      for (const poly of CONTINENTS) {
+        ctx.beginPath();
+        poly.forEach(([lon, lat], idx) => {
+          const pt = lonLatToScreen(lon, lat);
+          if (idx === 0) ctx.moveTo(pt.x, pt.y);
+          else ctx.lineTo(pt.x, pt.y);
+        });
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // 6. Coastal Capes & Lighthouses
+      const pulse = (Math.sin(state.time * 2.4) + 1) / 2;
+      for (const cape of COASTAL_CAPES) {
+        const pt = lonLatToScreen(cape.lon, cape.lat);
+        const isSelected = state.selectedEntity?.type === 'cape' && state.selectedEntity.data.id === cape.id;
+
+        ctx.strokeStyle = `rgba(45, 212, 191, ${0.48 * (1 - pulse)})`;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 6 + pulse * 14, 0, Math.PI * 2);
+        ctx.stroke();
+
+        ctx.fillStyle = isSelected ? '#FFFFFF' : '#2DD4BF';
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, isSelected ? 4.8 : 3.2, 0, Math.PI * 2);
+        ctx.fill();
+
+        if (state.camera.zoom >= 1.7 || isSelected) {
+          ctx.font = '600 10px "JetBrains Mono", monospace';
+          ctx.fillStyle = 'rgba(45, 212, 191, 0.85)';
+          ctx.fillText(cape.name.split('(')[0].trim(), pt.x + 8, pt.y + 3);
+        }
+      }
+
+      // 7. Update & Render 48 Live Drifting Freight Vessels
+      for (const v of state.vessels) {
+        // Hypnotic, authentic slow maritime drift speed
+        const speedFactor = (v.sog / 16) * 0.0022 * dt;
+        v.progress += speedFactor * v.direction;
+        if (v.progress > 1) { v.progress = 0; v.wake = []; }
+        if (v.progress < 0) { v.progress = 1; v.wake = []; }
+
+        const pos = evaluateCorridorPosition(v.corridor.points, v.progress, v.direction, v.laneOffsetLat);
+        v.lon = pos.lon;
+        v.lat = pos.lat;
+        v.cog = pos.cog;
+
+        // Record wake breadcrumb periodically
+        if (v.wake.length === 0 || Math.hypot(v.lon - v.wake[v.wake.length - 1][0], v.lat - v.wake[v.wake.length - 1][1]) > 0.35) {
+          v.wake.push([v.lon, v.lat]);
+          if (v.wake.length > 10) v.wake.shift();
+        }
+
+        const visible = state.classFilter === 'all' || v.cls === state.classFilter;
+        const isSelected = state.selectedEntity?.type === 'vessel' && state.selectedEntity.data.id === v.id;
+        const color = CLASS_COLORS[v.cls];
+        const pt = lonLatToScreen(v.lon, v.lat);
+
+        if (!visible && !isSelected) continue;
+
+        // Wake trail
+        if (v.wake.length > 1) {
+          ctx.save();
+          ctx.strokeStyle = color;
+          ctx.globalAlpha = isSelected ? 0.55 : 0.22;
+          ctx.lineWidth = isSelected ? 2.2 : 1.3;
+          ctx.beginPath();
+          v.wake.forEach(([wlon, wlat], idx) => {
+            const wpt = lonLatToScreen(wlon, wlat);
+            if (idx === 0) ctx.moveTo(wpt.x, wpt.y);
+            else ctx.lineTo(wpt.x, wpt.y);
+          });
+          ctx.lineTo(pt.x, pt.y);
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // AIS Directional Ship Hull Vector (Triangle oriented by Course Over Ground)
+        const rad = (v.cog * Math.PI) / 180;
+        const size = isSelected ? 7.5 : 4.8;
+
+        ctx.save();
+        ctx.translate(pt.x, pt.y);
+        ctx.rotate(rad);
+
+        if (isSelected) {
+          ctx.shadowColor = color;
+          ctx.shadowBlur = 14;
+        }
+
+        ctx.fillStyle = isSelected ? '#FFFFFF' : color;
+        ctx.beginPath();
+        ctx.moveTo(0, -size * 1.45);
+        ctx.lineTo(size * 0.72, size);
+        ctx.lineTo(0, size * 0.65);
+        ctx.lineTo(-size * 0.72, size);
+        ctx.closePath();
+        ctx.fill();
+
+        // Heading vector projection line
+        ctx.strokeStyle = color;
+        ctx.globalAlpha = isSelected ? 0.85 : 0.45;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(0, -size * 1.45);
+        ctx.lineTo(0, -size * 3.1);
+        ctx.stroke();
+        ctx.restore();
+
+        // Vessel Callsign Label when zoomed into a choke point or selected
+        if (state.camera.zoom >= 2.3 || isSelected) {
+          ctx.font = '600 10px "JetBrains Mono", monospace';
+          ctx.fillStyle = isSelected ? '#FFFFFF' : 'rgba(226, 232, 240, 0.82)';
+          ctx.fillText(v.name, pt.x + 9, pt.y + 3);
+        }
+
+        // Keep selected vessel smoothly centered if locked
+        if (isSelected && !state.isDragging) {
+          state.camera.targetLon = v.lon;
+          state.camera.targetLat = v.lat;
+        }
+      }
+
+      // 8. Expanding Acoustic Sonar / Foghorn Rings
+      for (let i = state.sonarRings.length - 1; i >= 0; i--) {
+        const ring = state.sonarRings[i];
+        ring.radius += 1.4;
+        ring.alpha -= 0.014;
+        if (ring.alpha <= 0) {
+          state.sonarRings.splice(i, 1);
+          continue;
+        }
+        const pt = lonLatToScreen(ring.lon, ring.lat);
+        ctx.save();
+        ctx.strokeStyle = ring.color;
+        ctx.globalAlpha = ring.alpha;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, ring.radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      requestAnimationFrame(renderLoop);
+    }
+
+    // Live UTC Maritime Status Clock
+    function updateUtcClock() {
+      const utc = new Date().toISOString().substring(11, 19);
+      const visibleCount = state.classFilter === 'all'
+        ? state.vessels.length
+        : state.vessels.filter(v => v.cls === state.classFilter).length;
+      document.getElementById('utc-status-line').textContent = `UTC ${utc} · ${visibleCount} VESSELS DRIFTING`;
+    }
+    setInterval(updateUtcClock, 1000);
+    updateUtcClock();
+
+    window.onload = function () {
+      requestAnimationFrame(renderLoop);
+    };
+  </script>
+</body>
+</html>
